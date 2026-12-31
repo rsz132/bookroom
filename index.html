@@ -8,25 +8,39 @@
 </head>
 <body>
   <div class="app">
-    <h1>一起看书</h1>
-    <p class="sub">和朋友各自读，但待在一起</p >
-
-    <div class="buttons" id="menuButtons">
-      <button id="createBtn">创建房间</button>
-      <button id="joinBtn">加入房间</button>
+    <!-- 封面首页 -->
+    <div id="coverPage" class="cover-page">
+      <div class="cover-card">
+        <h1>一起看书</h1>
+        <p class="sub">和朋友各自读，但待在一起</p >
+        <button id="enterCoverBtn">进入书房</button>
+      </div>
     </div>
 
+    <!-- 三个选项 -->
+    <div class="menu-page hidden" id="menuPage">
+      <h2 class="menu-title">今天怎么读？</h2>
+      <div class="menu-buttons">
+        <button id="createBtn" class="menu-btn">创建房间</button>
+        <button id="joinBtn" class="menu-btn">加入房间</button>
+        <button id="soloBtn" class="menu-btn solo-btn">个人阅读</button>
+      </div>
+    </div>
+
+    <!-- 房间 -->
     <div id="roomView" class="hidden">
       <div class="room-header">
-        房间：<span id="roomCode"></span>
-        <div class="presence" id="presenceBox">等待对方加入…</div>
+        <div>
+          房间：<span id="roomCode"></span>
+          <div class="presence" id="presenceBox">等待对方加入…</div>
+        </div>
+        <button id="exitRoomBtn" class="exit-btn">退出</button>
       </div>
 
       <div class="pixel-room" id="pixelRoom">
         <div class="room-wall"></div>
         <div class="room-floor"></div>
         <div class="window"></div>
-
         <div class="hotspot shelf" id="shelfSpot">📚<span>书架</span></div>
         <div class="hotspot seat" id="seatSpot">🪑<span>座位</span></div>
         <div class="hotspot clock" id="clockSpot">⏰<span>番茄钟</span></div>
@@ -55,9 +69,31 @@
         <button id="sendBtn">发送</button>
       </div>
     </div>
+
+    <!-- 个人阅读 -->
+    <div id="soloView" class="hidden">
+      <div class="room-header">
+        <div>个人阅读</div>
+        <button id="exitSoloBtn" class="exit-btn">退出</button>
+      </div>
+
+      <div class="reader-area" id="soloReaderArea">
+        <input type="file" id="soloFileInput" accept=".txt" />
+        <div class="reader" id="soloReader">选择 TXT 小说文件，开始阅读…</div>
+      </div>
+
+      <div class="timer-area">
+        <div class="timer-box">
+          <div class="timer-display" id="soloTimerDisplay">25:00</div>
+          <div class="timer-controls">
+            <button id="soloStartTimerBtn">开始</button>
+            <button id="soloResetTimerBtn">重置</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/jschardet@2.3.0/dist/jschardet.min.js"></script>
   <script src="supabase.js"></script>
   <script src="app.js"></script>
 </body>

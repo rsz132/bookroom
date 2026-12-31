@@ -3,14 +3,18 @@ const SUPABASE_KEY = 'sb_publishable_VHEhWE7d8OiQwPaQ6A0BVw_RjBKgCgU';
 
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+const coverPage = document.getElementById('coverPage');
+const enterCoverBtn = document.getElementById('enterCoverBtn');
+const menuPage = document.getElementById('menuPage');
 const createBtn = document.getElementById('createBtn');
 const joinBtn = document.getElementById('joinBtn');
+const soloBtn = document.getElementById('soloBtn');
 const roomView = document.getElementById('roomView');
+const soloView = document.getElementById('soloView');
 const roomCode = document.getElementById('roomCode');
 const chatBox = document.getElementById('chatBox');
 const msgInput = document.getElementById('msgInput');
 const sendBtn = document.getElementById('sendBtn');
-const buttons = document.getElementById('menuButtons');
 const fileInput = document.getElementById('fileInput');
 const reader = document.getElementById('reader');
 const presenceBox = document.getElementById('presenceBox');
@@ -25,6 +29,13 @@ const backFromTimer = document.getElementById('backFromTimer');
 const timerDisplay = document.getElementById('timerDisplay');
 const startTimerBtn = document.getElementById('startTimerBtn');
 const resetTimerBtn = document.getElementById('resetTimerBtn');
+const exitRoomBtn = document.getElementById('exitRoomBtn');
+const exitSoloBtn = document.getElementById('exitSoloBtn');
+const soloFileInput = document.getElementById('soloFileInput');
+const soloReader = document.getElementById('soloReader');
+const soloTimerDisplay = document.getElementById('soloTimerDisplay');
+const soloStartTimerBtn = document.getElementById('soloStartTimerBtn');
+const soloResetTimerBtn = document.getElementById('soloResetTimerBtn');
 
 let currentRoom = '';
 const myUserId = 'user-' + Math.random().toString(36).slice(2, 8);
@@ -37,18 +48,21 @@ let timerInterval = null;
 let timerRemaining = 25 * 60;
 let timerRunning = false;
 
+let soloTimerInterval = null;
+let soloTimerRemaining = 25 * 60;
+let soloTimerRunning = false;
+
 let presenceRefreshTimer = null;
 
 const STORAGE_KEY = 'bookroom_progress';
 
 function saveProgress() {
   if (!myBookName) return;
-  const data = {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
     bookName: myBookName,
     scrollTop: reader.scrollTop,
     updatedAt: Date.now()
-  };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }));
 }
 
 function loadProgress() {
@@ -62,6 +76,11 @@ function loadProgress() {
 
 reader.addEventListener('scroll', saveProgress, { passive: true });
 
+enterCoverBtn.onclick = () => {
+  coverPage.classList.add('hidden');
+  menuPage.classList.remove('hidden');
+};
+
 async function enterRoom(code) {
   const inputName = prompt('给自己取个名字吧（随便取）：', myNickname || '');
   myNickname = (inputName || '').trim() || ('书友' + myUserId.slice(-4).toUpperCase());
@@ -69,7 +88,7 @@ async function enterRoom(code) {
   loadProgress();
 
   currentRoom = code;
-  buttons.classList.add('hidden');
+  menuPage.classList.add('hidden');
   roomView.classList.remove('hidden');
   roomCode.textContent = code;
 
@@ -83,6 +102,25 @@ async function enterRoom(code) {
   updatePresence();
   subscribePresence();
 }
+
+function exitRoom() {
+  currentRoom = '';
+  roomView.classList.add('hidden');
+  pixelRoom.classList.remove('hidden');
+  readerArea.classList.add('hidden');
+  timerArea.classList.add('hidden');
+  menuPage.classList.add('hidden');
+  coverPage.classList.remove('hidden');
+  clearInterval(timerInterval);
+  timerRunning = false;
+  startTimerBtn.textContent = '开始';
+  timerRemaining = 25 * 60;
+  updateTimerDisplay();
+  myStatus = 'idle';
+  updatePresence();
+}
+
+exitRoomBtn.onclick = exitRoom;
 
 async function loadMessages() {
   const { data } = await supabaseClient
@@ -130,6 +168,22 @@ createBtn.onclick = () => {
 joinBtn.onclick = () => {
   const code = prompt('输入房间码');
   if (code) enterRoom(code.toUpperCase());
+};
+
+soloBtn.onclick = () => {
+  menuPage.classList.add('hidden');
+  soloView.classList.remove('hidden');
+};
+
+exitSoloBtn.onclick = () => {
+  soloView.classList.add('hidden');
+  menuPage.classList.add('hidden');
+  coverPage.classList.remove('hidden');
+  clearInterval(soloTimerInterval);
+  soloTimerRunning = false;
+  soloStartTimerBtn.textContent = '开始';
+  soloTimerRemaining = 25 * 60;
+  updateSoloTimerDisplay();
 };
 
 async function sendMessage() {
@@ -188,6 +242,30 @@ backFromTimer.onclick = () => {
   updatePresence();
 };
 
+function decodeText(bytes) {
+  let text = '';
+  let badCount = 0;
+
+  try {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    badCount = (text.match(/\uFFFD/g) || []).length;
+  } catch (err) {
+    text = '';
+    badCount = 1;
+  }
+
+  const sampleLen = Math.min(text.length, 2000);
+  const weirdCount = (text.slice(0, sampleLen).match(/[ÃÂéêëìíîïñòóôõöøùúûüýþÿÐð]/g) || []).length;
+
+  if (badCount > 0 || weirdCount > 3) {
+    try {
+      text = new TextDecoder('gb18030').decode(bytes);
+    } catch (err) {}
+  }
+
+  return text;
+}
+
 fileInput.addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -197,26 +275,7 @@ fileInput.addEventListener('change', e => {
   const bufferReader = new FileReader();
   bufferReader.onload = ev => {
     const bytes = new Uint8Array(ev.target.result);
-
-    let text = '';
-    let badCount = 0;
-
-    try {
-      text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-      badCount = (text.match(/\uFFFD/g) || []).length;
-    } catch (err) {
-      text = '';
-      badCount = 1;
-    }
-
-    const sampleLen = Math.min(text.length, 2000);
-    const weirdCount = (text.slice(0, sampleLen).match(/[ÃÂéêëìíîïñòóôõöøùúûüýþÿÐð]/g) || []).length;
-
-    if (badCount > 0 || weirdCount > 3) {
-      try {
-        text = new TextDecoder('gb18030').decode(bytes);
-      } catch (err) {}
-    }
+    const text = decodeText(bytes);
 
     reader.textContent = text;
     reader.scrollTop = 0;
@@ -275,6 +334,57 @@ resetTimerBtn.onclick = () => {
 };
 
 updateTimerDisplay();
+
+function updateSoloTimerDisplay() {
+  const m = Math.floor(soloTimerRemaining / 60);
+  const s = soloTimerRemaining % 60;
+  soloTimerDisplay.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+soloStartTimerBtn.onclick = () => {
+  if (soloTimerRunning) {
+    clearInterval(soloTimerInterval);
+    soloTimerRunning = false;
+    soloStartTimerBtn.textContent = '继续';
+    return;
+  }
+  soloTimerRunning = true;
+  soloStartTimerBtn.textContent = '暂停';
+  soloTimerInterval = setInterval(() => {
+    if (soloTimerRemaining > 0) {
+      soloTimerRemaining--;
+      updateSoloTimerDisplay();
+    } else {
+      clearInterval(soloTimerInterval);
+      soloTimerRunning = false;
+      soloStartTimerBtn.textContent = '开始';
+      alert('番茄钟时间到！');
+    }
+  }, 1000);
+};
+
+soloResetTimerBtn.onclick = () => {
+  clearInterval(soloTimerInterval);
+  soloTimerRunning = false;
+  soloTimerRemaining = 25 * 60;
+  soloStartTimerBtn.textContent = '开始';
+  updateSoloTimerDisplay();
+};
+
+soloFileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const bufferReader = new FileReader();
+  bufferReader.onload = ev => {
+    const bytes = new Uint8Array(ev.target.result);
+    const text = decodeText(bytes);
+    soloReader.textContent = text;
+    soloReader.scrollTop = 0;
+  };
+  bufferReader.readAsArrayBuffer(file);
+});
+
+updateSoloTimerDisplay();
 
 async function updatePresence() {
   if (!currentRoom) return;
@@ -336,3 +446,9 @@ async function refreshPresence() {
 setInterval(() => {
   if (currentRoom) schedulePresenceRefresh();
 }, 60000);
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    document.documentElement.style.setProperty('--vh', window.visualViewport.height * 0.01 + 'px');
+  });
+}
