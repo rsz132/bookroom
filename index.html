@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>一起看书</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <h1>一起看书</h1>
+    <p class="sub">和朋友各自读，但待在一起</p >
+    <div class="buttons">
+      <button id="createBtn">创建房间</button>
+      <button id="joinBtn">加入房间</button>
+    </div>
+    <div id="roomView" class="hidden">
+      <div class="room-header">房间：<span id="roomCode"></span></div>
+      <div class="chat-box" id="chatBox"></div>
+      <div class="chat-input">
+        <input id="msgInput" placeholder="说点什么…">
+        <button id="sendBtn">发送</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
