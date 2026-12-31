@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>一起看书</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -10,12 +10,45 @@
   <div class="app">
     <h1>一起看书</h1>
     <p class="sub">和朋友各自读，但待在一起</p >
+
     <div class="buttons" id="menuButtons">
       <button id="createBtn">创建房间</button>
       <button id="joinBtn">加入房间</button>
     </div>
+
     <div id="roomView" class="hidden">
-      <div class="room-header">房间：<span id="roomCode"></span></div>
+      <div class="room-header">
+        房间：<span id="roomCode"></span>
+        <div class="presence" id="presenceBox">等待对方加入…</div>
+      </div>
+
+      <div class="pixel-room" id="pixelRoom">
+        <div class="room-wall"></div>
+        <div class="room-floor"></div>
+        <div class="window"></div>
+
+        <div class="hotspot shelf" id="shelfSpot">📚<span>书架</span></div>
+        <div class="hotspot seat" id="seatSpot">🪑<span>座位</span></div>
+        <div class="hotspot clock" id="clockSpot">⏰<span>番茄钟</span></div>
+      </div>
+
+      <div class="reader-area hidden" id="readerArea">
+        <button id="backToRoom" class="back-btn">← 回房间</button>
+        <input type="file" id="fileInput" accept=".txt" />
+        <div class="reader" id="reader">选择 TXT 小说文件，开始阅读…</div>
+      </div>
+
+      <div class="timer-area hidden" id="timerArea">
+        <button id="backFromTimer" class="back-btn">← 回房间</button>
+        <div class="timer-box">
+          <div class="timer-display" id="timerDisplay">25:00</div>
+          <div class="timer-controls">
+            <button id="startTimerBtn">开始</button>
+            <button id="resetTimerBtn">重置</button>
+          </div>
+        </div>
+      </div>
+
       <div class="chat-box" id="chatBox"></div>
       <div class="chat-input">
         <input id="msgInput" placeholder="说点什么…">
@@ -23,6 +56,7 @@
       </div>
     </div>
   </div>
+
   <script src="supabase.js"></script>
   <script src="app.js"></script>
 </body>

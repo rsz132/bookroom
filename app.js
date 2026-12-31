@@ -11,16 +11,79 @@ const chatBox = document.getElementById('chatBox');
 const msgInput = document.getElementById('msgInput');
 const sendBtn = document.getElementById('sendBtn');
 const buttons = document.getElementById('menuButtons');
+const fileInput = document.getElementById('fileInput');
+const reader = document.getElementById('reader');
+const presenceBox = document.getElementById('presenceBox');
+const shelfSpot = document.getElementById('shelfSpot');
+const seatSpot = document.getElementById('seatSpot');
+const clockSpot = document.getElementById('clockSpot');
+const readerArea = document.getElementById('readerArea');
+const timerArea = document.getElementById('timerArea');
+const pixelRoom = document.getElementById('pixelRoom');
+const backToRoom = document.getElementById('backToRoom');
+const backFromTimer = document.getElementById('backFromTimer');
+const timerDisplay = document.getElementById('timerDisplay');
+const startTimerBtn = document.getElementById('startTimerBtn');
+const resetTimerBtn = document.getElementById('resetTimerBtn');
 
 let currentRoom = '';
+const myUserId = 'user-' + Math.random().toString(36).slice(2, 8);
+let myNickname = '';
+let myBookName = '';
+let readingSince = null;
+let myStatus = 'idle';
 
-function enterRoom(code) {
+let timerInterval = null;
+let timerRemaining = 25 * 60;
+let timerRunning = false;
+
+const STORAGE_KEY = 'bookroom_progress';
+
+function saveProgress() {
+  if (!myBookName) return;
+  const data = {
+    bookName: myBookName,
+    scrollTop: reader.scrollTop,
+    updatedAt: Date.now()
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.bookName) {
+      myBookName = data.bookName;
+    }
+  } catch (e) {}
+}
+
+reader.addEventListener('scroll', () => {
+  saveProgress();
+});
+
+async function enterRoom(code) {
+  const inputName = prompt('给自己取个名字吧（随便取）：', myNickname || '');
+  myNickname = (inputName || '').trim() || ('书友' + myUserId.slice(-4).toUpperCase());
+
+  loadProgress();
+
   currentRoom = code;
   buttons.classList.add('hidden');
   roomView.classList.remove('hidden');
   roomCode.textContent = code;
+
+  if (myBookName) {
+    myStatus = 'reading';
+    readingSince = new Date().toISOString();
+  }
+
   loadMessages();
   subscribeMessages();
+  updatePresence();
+  subscribePresence();
 }
 
 async function loadMessages() {
@@ -47,8 +110,16 @@ function subscribeMessages() {
 
 function appendMessage(msg) {
   const div = document.createElement('div');
-  div.className = 'msg other';
-  div.textContent = msg.content;
+  const isMe = msg.sender === myUserId;
+  div.className = isMe ? 'msg me' : 'msg other';
+
+  if (isMe) {
+    div.textContent = msg.content;
+  } else {
+    const senderName = msg.sender_name || ('书友' + String(msg.sender).slice(-4).toUpperCase());
+    div.textContent = `${senderName}：${msg.content}`;
+  }
+
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
 }
@@ -69,7 +140,8 @@ async function sendMessage() {
   await supabaseClient.from('messages').insert({
     room_code: currentRoom,
     content: text,
-    sender: 'me'
+    sender: myUserId,
+    sender_name: myNickname
   });
   msgInput.value = '';
 }
@@ -78,3 +150,160 @@ sendBtn.onclick = sendMessage;
 msgInput.addEventListener('keydown', e => {
   if (e.key === 'Enter') sendMessage();
 });
+
+shelfSpot.onclick = () => {
+  fileInput.click();
+};
+
+seatSpot.onclick = () => {
+  if (!myBookName) {
+    alert('先去书架选一本 TXT 小说吧~');
+    return;
+  }
+  pixelRoom.classList.add('hidden');
+  timerArea.classList.add('hidden');
+  readerArea.classList.remove('hidden');
+  myStatus = 'reading';
+  updatePresence();
+};
+
+clockSpot.onclick = () => {
+  pixelRoom.classList.add('hidden');
+  readerArea.classList.add('hidden');
+  timerArea.classList.remove('hidden');
+  myStatus = timerRunning ? 'timer' : 'idle';
+  updatePresence();
+};
+
+backToRoom.onclick = () => {
+  saveProgress();
+  readerArea.classList.add('hidden');
+  pixelRoom.classList.remove('hidden');
+  myStatus = 'idle';
+  updatePresence();
+};
+
+backFromTimer.onclick = () => {
+  timerArea.classList.add('hidden');
+  pixelRoom.classList.remove('hidden');
+  if (!timerRunning) myStatus = 'idle';
+  updatePresence();
+};
+
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  myBookName = file.name;
+  readingSince = new Date().toISOString();
+  const readerObj = new FileReader();
+  readerObj.onload = ev => {
+    reader.textContent = ev.target.result;
+    reader.scrollTop = 0;
+    pixelRoom.classList.add('hidden');
+    timerArea.classList.add('hidden');
+    readerArea.classList.remove('hidden');
+    myStatus = 'reading';
+    saveProgress();
+    updatePresence();
+  };
+  readerObj.readAsText(file, 'UTF-8');
+});
+
+function updateTimerDisplay() {
+  const m = Math.floor(timerRemaining / 60);
+  const s = timerRemaining % 60;
+  timerDisplay.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+startTimerBtn.onclick = () => {
+  if (timerRunning) {
+    clearInterval(timerInterval);
+    timerRunning = false;
+    startTimerBtn.textContent = '继续';
+    myStatus = 'idle';
+    updatePresence();
+    return;
+  }
+  timerRunning = true;
+  myStatus = 'timer';
+  startTimerBtn.textContent = '暂停';
+  updatePresence();
+  timerInterval = setInterval(() => {
+    if (timerRemaining > 0) {
+      timerRemaining--;
+      updateTimerDisplay();
+    } else {
+      clearInterval(timerInterval);
+      timerRunning = false;
+      myStatus = 'idle';
+      startTimerBtn.textContent = '开始';
+      alert('番茄钟时间到！');
+      updatePresence();
+    }
+  }, 1000);
+};
+
+resetTimerBtn.onclick = () => {
+  clearInterval(timerInterval);
+  timerRunning = false;
+  timerRemaining = 25 * 60;
+  startTimerBtn.textContent = '开始';
+  myStatus = 'idle';
+  updateTimerDisplay();
+  updatePresence();
+};
+
+updateTimerDisplay();
+
+async function updatePresence() {
+  if (!currentRoom) return;
+  await supabaseClient.from('presence').upsert({
+    room_code: currentRoom,
+    user_id: myUserId,
+    nickname: myNickname,
+    book_name: myBookName || '未选择',
+    reading_since: readingSince || new Date().toISOString(),
+    status: myStatus
+  });
+}
+
+function subscribePresence() {
+  supabaseClient
+    .channel('presence-' + currentRoom)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'presence', filter: `room_code=eq.${currentRoom}` },
+      () => refreshPresence()
+    )
+    .subscribe();
+
+  refreshPresence();
+}
+
+async function refreshPresence() {
+  const { data } = await supabaseClient
+    .from('presence')
+    .select('*')
+    .eq('room_code', currentRoom);
+
+  if (!data || data.length === 0) {
+    presenceBox.textContent = '等待对方加入…';
+    return;
+  }
+
+  const others = data.filter(p => p.user_id !== myUserId);
+  if (others.length === 0) {
+    presenceBox.textContent = '等待对方加入…';
+    return;
+  }
+
+  presenceBox.textContent = others.map(p => {
+    const mins = p.reading_since ? Math.max(0, Math.floor((Date.now() - new Date(p.reading_since).getTime()) / 60000)) : 0;
+    const statusText = p.status === 'timer' ? ' · 正在番茄钟' : (p.status === 'reading' ? ' · 正在阅读' : '');
+    return `${p.nickname || '对方'}：${p.book_name}，已读 ${mins} 分钟${statusText}`;
+  }).join(' | ');
+}
+
+setInterval(() => {
+  if (currentRoom) refreshPresence();
+}, 60000);
