@@ -1,3 +1,8 @@
+const SUPABASE_URL = 'https://dnxtfykpkgrczvubskhj.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_VHEhWE7d8OiQwPaQ6A0BVw_RjBKgCgU';
+
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 const createBtn = document.getElementById('createBtn');
 const joinBtn = document.getElementById('joinBtn');
 const roomView = document.getElementById('roomView');
@@ -5,12 +10,47 @@ const roomCode = document.getElementById('roomCode');
 const chatBox = document.getElementById('chatBox');
 const msgInput = document.getElementById('msgInput');
 const sendBtn = document.getElementById('sendBtn');
-const buttons = document.querySelector('.buttons');
+const buttons = document.getElementById('menuButtons');
+
+let currentRoom = '';
 
 function enterRoom(code) {
+  currentRoom = code;
   buttons.classList.add('hidden');
   roomView.classList.remove('hidden');
   roomCode.textContent = code;
+  loadMessages();
+  subscribeMessages();
+}
+
+async function loadMessages() {
+  const { data } = await supabaseClient
+    .from('messages')
+    .select('*')
+    .eq('room_code', currentRoom)
+    .order('created_at', { ascending: true });
+
+  chatBox.innerHTML = '';
+  if (data) data.forEach(appendMessage);
+}
+
+function subscribeMessages() {
+  supabaseClient
+    .channel('room-' + currentRoom)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages', filter: `room_code=eq.${currentRoom}` },
+      payload => appendMessage(payload.new)
+    )
+    .subscribe();
+}
+
+function appendMessage(msg) {
+  const div = document.createElement('div');
+  div.className = 'msg other';
+  div.textContent = msg.content;
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
 }
 
 createBtn.onclick = () => {
@@ -23,14 +63,14 @@ joinBtn.onclick = () => {
   if (code) enterRoom(code.toUpperCase());
 };
 
-function sendMessage() {
+async function sendMessage() {
   const text = msgInput.value.trim();
   if (!text) return;
-  const div = document.createElement('div');
-  div.className = 'msg me';
-  div.textContent = text;
-  chatBox.appendChild(div);
-  chatBox.scrollTop = chatBox.scrollHeight;
+  await supabaseClient.from('messages').insert({
+    room_code: currentRoom,
+    content: text,
+    sender: 'me'
+  });
   msgInput.value = '';
 }
 
