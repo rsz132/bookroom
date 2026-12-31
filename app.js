@@ -37,6 +37,8 @@ let timerInterval = null;
 let timerRemaining = 25 * 60;
 let timerRunning = false;
 
+let presenceRefreshTimer = null;
+
 const STORAGE_KEY = 'bookroom_progress';
 
 function saveProgress() {
@@ -54,15 +56,11 @@ function loadProgress() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const data = JSON.parse(raw);
-    if (data.bookName) {
-      myBookName = data.bookName;
-    }
+    if (data.bookName) myBookName = data.bookName;
   } catch (e) {}
 }
 
-reader.addEventListener('scroll', () => {
-  saveProgress();
-});
+reader.addEventListener('scroll', saveProgress, { passive: true });
 
 async function enterRoom(code) {
   const inputName = prompt('给自己取个名字吧（随便取）：', myNickname || '');
@@ -195,9 +193,32 @@ fileInput.addEventListener('change', e => {
   if (!file) return;
   myBookName = file.name;
   readingSince = new Date().toISOString();
-  const readerObj = new FileReader();
-  readerObj.onload = ev => {
-    reader.textContent = ev.target.result;
+
+  const bufferReader = new FileReader();
+  bufferReader.onload = ev => {
+    const bytes = new Uint8Array(ev.target.result);
+
+    let text = '';
+    let badCount = 0;
+
+    try {
+      text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      badCount = (text.match(/\uFFFD/g) || []).length;
+    } catch (err) {
+      text = '';
+      badCount = 1;
+    }
+
+    const sampleLen = Math.min(text.length, 2000);
+    const weirdCount = (text.slice(0, sampleLen).match(/[ÃÂéêëìíîïñòóôõöøùúûüýþÿÐð]/g) || []).length;
+
+    if (badCount > 0 || weirdCount > 3) {
+      try {
+        text = new TextDecoder('gb18030').decode(bytes);
+      } catch (err) {}
+    }
+
+    reader.textContent = text;
     reader.scrollTop = 0;
     pixelRoom.classList.add('hidden');
     timerArea.classList.add('hidden');
@@ -206,7 +227,7 @@ fileInput.addEventListener('change', e => {
     saveProgress();
     updatePresence();
   };
-  readerObj.readAsText(file, 'UTF-8');
+  bufferReader.readAsArrayBuffer(file);
 });
 
 function updateTimerDisplay() {
@@ -267,13 +288,20 @@ async function updatePresence() {
   });
 }
 
+function schedulePresenceRefresh() {
+  clearTimeout(presenceRefreshTimer);
+  presenceRefreshTimer = setTimeout(() => {
+    refreshPresence();
+  }, 300);
+}
+
 function subscribePresence() {
   supabaseClient
     .channel('presence-' + currentRoom)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'presence', filter: `room_code=eq.${currentRoom}` },
-      () => refreshPresence()
+      () => schedulePresenceRefresh()
     )
     .subscribe();
 
@@ -281,6 +309,7 @@ function subscribePresence() {
 }
 
 async function refreshPresence() {
+  if (!currentRoom) return;
   const { data } = await supabaseClient
     .from('presence')
     .select('*')
@@ -305,5 +334,5 @@ async function refreshPresence() {
 }
 
 setInterval(() => {
-  if (currentRoom) refreshPresence();
+  if (currentRoom) schedulePresenceRefresh();
 }, 60000);
